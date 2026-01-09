@@ -1,0 +1,43 @@
+-- How many employees work in the company?
+SELECT COUNT(s.staff_id ) as total_staffs FROM staffs s;
+
+-- What is the largest quantity of a single product in stock?
+SELECT MAX(s.quantity) as max_quantity FROM stocks s ;
+
+-- What is the smallest quantity recorded in stock?
+SELECT MIN(s.quantity) as min_quantity FROM stocks s ;
+
+-- On average, how many items are stored per stock record?
+SELECT AVG(s.quantity ) as avg_quantity FROM stocks s ;
+
+-- How common is each order status?
+SELECT o.order_status, COUNT(o.order_id) AS total_orders FROM orders o GROUP BY (o.order_status );
+
+-- Which customers place orders most frequently?
+SELECT o.customer_id, COUNT(o.order_id) AS total_orders FROM orders o GROUP BY (o.customer_id ) ORDER BY total_orders DESC ;
+
+-- How many staff members work in each store?
+SELECT s.store_id, COUNT(s.staff_id ) as total_staffs FROM staffs s GROUP BY(s.store_id);
+
+-- How many employees report to each manager?
+SELECT s.manager_id, COUNT(s.staff_id) AS total_staff FROM staffs s WHERE s.manager_id IS NOT NULL GROUP BY s.manager_id;
+
+-- How does the average product price vary by model year?
+SELECT p.model_year, AVG(p.list_price ) AS avg_price FROM products p GROUP BY p.model_year;
+
+-- Which brands have a large enough product range (more than 100) to stand out?
+SELECT p.brand_id, COUNT(p.product_id) AS total_products FROM products p GROUP BY p.brand_id HAVING COUNT(p.product_id) > 100;
+
+
+-- Find cities where customer count is between 5 and 15.
+SELECT c.city, COUNT(c.customer_id) FROM customers c GROUP BY c.city  HAVING COUNT(c.customer_id) BETWEEN 5 and 15;
+
+-- Find states with more than 2 cities.
+SELECT c.state, COUNT (c.city) FROM customers c GROUP BY c.state HAVING COUNT (c.city) >2;
+
+
+-- Products ordered more than 50 times.
+SELECT oi.product_id, COUNT(oi.item_id) AS total_orders FROM order_items oi GROUP BY (oi.product_id) HAVING COUNT(oi.product_id ) > 50;
+
+-- Stores where AVG(stock quantity) BETWEEN 5 AND 20.
+SELECT s.store_id FROM stocks s GROUP BY s.store_id HAVING AVG(s.quantity) BETWEEN 5 and 20;
