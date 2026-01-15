@@ -1,0 +1,294 @@
+--Find customers who never ordered.
+SELECT
+	c.customer_id
+FROM
+	customers c
+LEFT JOIN orders o ON
+	o.customer_id = c.customer_id
+WHERE
+	o.order_id = 'NULL';
+--Find the customer(s) who placed the most orders.
+SELECT
+	c.customer_id,
+	COUNT(o.order_id) as total_orders
+FROM
+	customers c
+JOIN orders o ON
+	o.customer_id = c.customer_id
+GROUP BY
+	c.customer_id
+ORDER BY
+	total_orders DESC
+LIMIT 1;
+--Find the product(s) with the highest price.
+SELECT
+	product_id,
+	list_price
+FROM
+	(
+	SELECT
+		product_id,
+		list_price,
+		RANK() OVER (
+		ORDER BY p.list_price DESC) as Rank
+	FROM
+		products p) trmp
+WHERE
+	Rank = 1;
+--Find the store(s) with the highest total stock.
+SELECT
+	str.store_id,
+	str.store_name,
+	SUM(s.quantity) as total_stock
+FROM
+	stocks s
+JOIN stores str ON
+	s.store_id = str.store_id
+GROUP BY
+	str.store_id,
+	str.store_name;
+--Using a CTE, find the most popular product per category.
+SELECT
+	COUNT(p.product_id),
+	p.product_name,
+	c.category_name
+FROM
+	categories c
+FULL JOIN products p ON
+	c.category_id = p.category_id
+GROUP BY
+	(c.category_name)
+ORDER BY
+	COUNT(p.category_id) DESC;
+--Using a CTE, find the top-selling brand
+WITH brand_sales AS (
+SELECT
+	b.brand_id,
+	b.brand_name,
+	SUM(oi.quantity) as total_sold
+FROM
+	order_items oi
+JOIN products p ON
+	p.product_id = oi.product_id
+JOIN brands b ON
+	b.brand_id = p.brand_id
+GROUP BY
+	b.brand_id,
+	b.brand_name )
+SELECT
+	*
+FROM
+	brand_sales
+ORDER BY
+	total_sold DESC
+LIMIT 1;
+--Using a CTE, detect customers with unusually large orders.
+WITH total_orders AS (
+SELECT
+	oi.order_id,
+	SUM(oi.quantity) AS total_quantity
+FROM
+	order_items oi
+GROUP BY
+	oi.order_id)
+SELECT
+	c.first_name,
+	c.last_name,
+	total_orders.order_id,
+	total_orders.total_quantity
+FROM
+	total_orders
+JOIN orders o ON
+	o.order_id = total_orders.order_id
+JOIN customers c ON
+	c.customer_id = o.customer_id
+WHERE
+	total_quantity > (
+	SELECT
+		AVG(total_quantity)
+	FROM
+		total_orders);
+--For each brand, number products by price.
+SELECT
+	b.brand_name,
+	p.product_name,
+	p.list_price,
+	ROW_NUMBER() OVER (PARTITION BY b.brand_id
+ORDER BY
+	p.list_price) as rank
+FROM
+	brands b
+JOIN products p ON
+	b.brand_id = p.brand_id;
+--For each category, number products alphabetically.
+SELECT
+	c.category_name,
+	p.product_name,
+	ROW_NUMBER() OVER (
+        PARTITION BY c.category_id
+ORDER BY
+	p.product_name ASC
+    ) AS product_number
+FROM
+	products p
+JOIN categories c ON
+	c.category_id = p.category_id;
+--Rank stores by total stock.
+WITH total_stock AS (
+SELECT
+	s.store_id,
+	SUM(s.quantity) as total_products
+FROM
+	stocks s
+GROUP BY
+	s.store_id)
+SELECT
+	ROW_NUMBER() OVER (
+	ORDER BY total_products DESC) as rank,
+	store_id,
+	total_products
+FROM
+	total_stock;
+--Rank brands by average product price.
+WITH brand_avg AS (
+SELECT
+	b.brand_name,
+	AVG(oi.list_price) AS avg_price_per_brand
+FROM
+	order_items oi
+JOIN products p ON
+	p.product_id = oi.product_id
+JOIN brands b ON
+	b.brand_id = p.brand_id
+GROUP BY
+	b.brand_name
+)
+SELECT
+	ROW_NUMBER() OVER (
+	ORDER BY avg_price_per_brand DESC) AS rank,
+	brand_name,
+	avg_price_per_brand
+FROM
+	brand_avg;
+----------------------------------------------------------------------
+--USE AGGREGATE FUNCTIONS
+----------------------------------------------------------------------
+--Show each product with the average price of its brand.
+-- products (product_name, brand_id, AVG(list_price)),
+SELECT
+	p.product_name,
+	p.brand_id,
+	(
+	SELECT
+		AVG(p2.list_price)
+	FROM
+		products p2
+	WHERE
+		p2.brand_id = p.brand_id) AS avg_price
+FROM
+	products p;
+--Show each order with the average order quantity of that customer.
+WITH order_totals AS (
+SELECT
+	o.order_id,
+	o.customer_id,
+	SUM(oi.quantity) AS order_total_quantity
+FROM
+	orders o
+JOIN order_items oi ON
+	o.order_id = oi.order_id
+GROUP BY
+	o.order_id,
+	o.customer_id
+),
+--USE LAG()
+--
+--Show each order with the previous order date of that customer.
+SELECT
+	o.order_id,
+	o.customer_id,
+	o.order_date,
+	LAG(o.order_date) OVER (
+        PARTITION BY o.customer_id
+ORDER BY
+	o.order_date
+    ) AS prev_order_date
+FROM
+	orders o
+ORDER BY
+	o.customer_id,
+	o.order_date;
+--Show each product price and the previous product price in the same brand.
+SELECT
+	p.product_id,
+	p.product_name,
+	p.brand_id,
+	p.list_price,
+	LAG(p.list_price) OVER (
+        PARTITION BY p.brand_id
+ORDER BY
+	p.list_price
+    ) AS prev_price
+FROM
+	products p
+ORDER BY
+	p.brand_id,
+	p.list_price;
+--MIX
+--
+--Find customers whose latest order is bigger than their previous one.
+WITH order_totals AS (
+SELECT
+	o.order_id,
+	o.customer_id,
+	SUM(oi.quantity) AS order_total_quantity,
+	o.order_date
+FROM
+	orders o
+JOIN order_items oi ON
+	o.order_id = oi.order_id
+GROUP BY
+	o.order_id,
+	o.customer_id,
+	o.order_date
+)
+SELECT
+	customer_id,
+	order_id,
+	order_total_quantity,
+	LAG(order_total_quantity) OVER (
+        PARTITION BY customer_id
+ORDER BY
+	order_date
+    ) AS prev_order_quantity
+FROM
+	order_totals
+WHERE
+	order_total_quantity > LAG(order_total_quantity) OVER (
+        PARTITION BY customer_id
+ORDER BY
+	order_date
+);
+--Find brands where the most expensive product is 2× more than average.
+
+WITH brand_prices AS (
+SELECT
+	brand_id,
+	MAX(list_price) AS max_price,
+	AVG(list_price) AS avg_price
+FROM
+	products
+GROUP BY
+	brand_id
+)
+SELECT
+	b.brand_id,
+	b.brand_name,
+	bp.max_price,
+	bp.avg_price
+FROM
+	brand_prices bp
+JOIN brands b ON
+	b.brand_id = bp.brand_id
+WHERE
+	bp.max_price >= 2 * bp.avg_price;
